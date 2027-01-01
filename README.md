@@ -3,6 +3,7 @@
 把「免费 / 免 key 大模型」一键装进 WorkBuddy 自定义模型，并附带一个 Claude Code 桌面模型切换器。
 
 > 目标：让普通人打开即用，优先用免费模型，不花冤枉钱。
+> 当前版本：**v1.4.0**（2027-01-01 免费池复核；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
 
 ## 目录结构
 
@@ -27,23 +28,28 @@ free-llm-installer/                # 本目录本身就是一个 WorkBuddy 技�
 
 | 来源 | 模型 | 能力 | 备注 |
 |---|---|---|---|
-| 智谱 BigModel | `glm-4-flash` | 文本+工具 | **永久免费，最稳** |
-| 智谱 BigModel | `glm-4.7-flash` | 文本+工具+推理 | 高峰偶发 429 |
-| 智谱 BigModel | `glm-z1-flash` | 推理(数学/代码) | 不支持工具调用 |
-| 智谱 BigModel | `glm-4v-flash` | 读图 | 不支持工具调用 |
-| Kilo 网关（免 key） | `kilo-auto/free` | 文本+工具 | 零注册 |
-| Kilo 网关（免 key） | `nemotron-3-nano-omni-30b` | 读图+工具+推理 | 免 key 读图兜底 |
+| 书生 Discovery（共享 key） | `Atria-Dawn` | 512K·文本+工具+推理 | Agent 最强，实测 4.0s |
+| 书生 Discovery（共享 key） | `Sage-A1.5-1124` | 512K·多模态+工具 | 实测 1.1s |
+| 书生 Discovery（共享 key） | `Sage-S2.1-Flash` | 512K·多模态+工具 | 思考链长，需 ≥2500 token 预算 |
+| 智谱 BigModel | `glm-4-flash` | 文本+工具 | **永久免费，最快（0.9s）** |
+| 智谱 BigModel | `glm-4v-flash` | 读图 | 免费读图，无工具，上限 1024 token |
+| 智谱 BigModel | `glm-4.7-flash` / `glm-z1-flash` | 推理 / 纯推理 | 4.7 高峰易 429；z1 无工具调用 |
+| Kilo 网关（免 key） | `recursive/flint-v1.1:free` 等 | 文本+工具 | 目录端点常超时，仅零注册兜底 |
+| OpenCode Zen（须本地桥接 8787） | `flint-v1.1-free` 等 11 个 | 文本+工具+读图 | 名单频繁换血，以 `--report [4]` 为准 |
 
-智谱需在其开放平台拿 API key（https://open.bigmodel.cn），Kilo 用字面量 `anonymous` 即可。
+智谱需在其开放平台拿 API key（https://open.bigmodel.cn）；书生 Discovery 用 `--discovery-key` 或自动读回 `models.json`；Kilo 用字面量 `anonymous`。
 
 ## 使用
 
 ```bash
-# 安装智谱 GLM 免费系列（需传 key）
+# 安装智谱 GLM 免费系列（需传 key，或自动从 models.json 读回）
 python scripts/install_free_llms.py --zhipu-key <YOUR_ZHIPU_API_KEY>
 
-# 安装 Kilo 免 key 系列
-python scripts/install_free_llms.py --kilo
+# 安装书生 Discovery 免费 512K 三档
+python scripts/install_free_llms.py --discovery-key <YOUR_DISCOVERY_API_KEY>
+
+# 扫描 Kilo / Zen 当前免费候选（不写配置）
+python scripts/install_free_llms.py --discover --dry-run
 
 # 仅列出当前已装模型
 python scripts/install_free_llms.py --list
