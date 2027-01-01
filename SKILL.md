@@ -2,7 +2,7 @@
 name: free-llm-installer
 slug: free-llm-installer
 displayName: 免费 LLM 一键安装
-version: 1.4.0
+version: 1.4.1
 description: 一键安装并实测验证已验证可用的免费 LLM 到 WorkBuddy/Claude Code，无需注册、无需 API Key。覆盖「扫描网关目录 → 测速择优 → 安装写入 → 验证 → 监控」全流程。当用户说「装免费模型」「加免费模型」「免费 LLM」「免费模型一键装」「只要最快的前几个」「只留最好的 5 个」「模型太多挑花眼」「模型列表精简」「测一下免费模型谁快」「免费模型速度排名」「帮我找免费模型」「扫描免费模型」「挑一个最快的免费模型」「验证免费模型可用吗」「免费模型怎么接入」「帮我配几个免费模型」「监控免费模型」「免费模型挂了吗」「kilo 网关」「kilo-auto」「nemotron 免费」「space-bunny」「flint-v1.1-free」「智谱 glm 免费」「zhipu 免费」「glm-4-flash」「glm-4.7-flash」「glm-z1-flash」「glm-4v-flash」「书生 Discovery 免费」「Atria-Dawn」「Sage-A1.5」「探测国外免费模型」「优先用免费模型」时使用。也用于验证已有免费模型配置是否真的可用（tool calling 是否支持、是否限流、是否支持读图），以及定期 watch 监控免费模型是否下线/限流/失去工具调用能力。
 agent_created: true
 ---
@@ -305,10 +305,17 @@ Zen 免费模型**不能直连调用**，但 403 有两种完全不同的含义�
 `deepseek-v4.1-flash-free` + `iceman-free` + `nemotron-3.5-super-vl-free` + `jev-1.13-free` +
 `nemotron-3.5-lightning-free` + `hy4-flash-free` + `muse-ember-1.1-free` + `flint-v1.1-free` +
 `crux-alpha-free`）；12-22 经桥接实测 10 个可用，仅 `jev-1.13-free` 上游 502。
+  2027-01-02 全量双 tool_use 复核：9/11 可用——`deepseek-v4.1-flash-free` 2.0s、
+  `nemotron-3.5-lightning-free` 2.5s、`mimo-v2.6-flash-free` 3.0s、
+  `nemotron-3.5-super-vl-free` 3.4s、`crux-alpha-free` 3.8s、`hy4-flash-free` 4.2s、
+  `flint-v1.1-free` 6.3s（较 12-22 的 2.3s 明显变慢）、`big-pickle` 12.0s、`iceman-free` 20.4s；
+  `muse-ember-1.1-free` 返回 200 但空正文/0 工具，`jev-1.13-free` 上游 502。
 
 - 免费名单会变动，**以 `--report` 的 `[3]` 段实测为准**，别信文档里的历史名单。
-- 客户端内验证只能人工跑：`opencode run -m opencode/<model> "ping"`。
-  非交互调用在本机会挂死（实测 150s 无输出），**不要塞进定时任务**。
+- 客户端内验证：`opencode run -m opencode/<model> "ping"`。
+  2027-01-02 实测 **11s 成功返回 OK**（此前 150s 无输出的挂死未复现）。
+  但历史上出现过挂死，**仍不建议塞进定时任务**；人工测完记得停掉
+  `zen_bridge:8787` + `opencode serve:41234`，保持「点切换器才拉起」的设定。
 
 ```bash
 python scripts/install_free_llms.py --watch --watch-interval 1800
@@ -413,5 +420,6 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 
 ## 版本记录
 
+- **v1.4.1（2027-01-02）**：修正「`opencode run` 非交互调用必挂死」的过时结论（本次 11s 成功返回 OK，保留不进定时任务的建议）；补 Zen 11 个免费模型全量双 tool_use 实测（9/11 可用）。
 - **v1.4.0（2027-01-01）**：跟随免费池大轮换——`FREE_MODELS` 剔除已下架的 `beam-free` 与 404 的 `north-mini-code:free`；新增书生 Discovery 免费 512K 三档（`Atria-Dawn` / `Sage-A1.5-1124` / `Sage-S2.1-Flash`）及 `--discovery-key`；`OWNED_VENDORS` 纳入 `InternLM`；修复 WorkBuddy 加密 `apiKey` dict 导致的 `TypeError`；更新踩坑表与 Zen 皇冠迁移（`zen-flint` / `flint-v1.1-free`）。
 - **v1.3.0（2026-10-16）**：Zen 免费通道巡检 + GEO 地区封锁判定。
