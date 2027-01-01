@@ -3,7 +3,7 @@
 把「免费 / 免 key 大模型」一键装进 WorkBuddy 自定义模型，并附带一个 Claude Code 桌面模型切换器。
 
 > 目标：让普通人打开即用，优先用免费模型，不花冤枉钱。
-> 当前版本：**v1.4.1**（2027-01-02 OpenCode 客户端内实测复核；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
+> 当前版本：**v1.4.2**（2027-01-02 Kilo 目录恢复 + 14 免费档两轮实测；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
 
 ## 目录结构
 
@@ -34,7 +34,7 @@ free-llm-installer/                # 本目录本身就是一个 WorkBuddy 技�
 | 智谱 BigModel | `glm-4-flash` | 文本+工具 | **永久免费，最快（0.9s）** |
 | 智谱 BigModel | `glm-4v-flash` | 读图 | 免费读图，无工具，上限 1024 token |
 | 智谱 BigModel | `glm-4.7-flash` / `glm-z1-flash` | 推理 / 纯推理 | 4.7 高峰易 429；z1 无工具调用 |
-| Kilo 网关（免 key） | `recursive/flint-v1.1:free` 等 | 文本+工具 | 目录端点常超时，仅零注册兜底 |
+| Kilo 网关（免 key） | `kilo-auto/free` / `recursive/flint-v1.1:free` / `reflection/beam-contributor` 等 14 档 | 文本+工具+读图(omni) | 目录 01-02 恢复，双工具两轮连测稳定 2~5s |
 | OpenCode Zen（须本地桥接 8787） | `flint-v1.1-free` 等 11 个 | 文本+工具+读图 | 名单频繁换血，以 `--report [4]` 为准 |
 
 智谱需在其开放平台拿 API key（https://open.bigmodel.cn）；书生 Discovery 用 `--discovery-key` 或自动读回 `models.json`；Kilo 用字面量 `anonymous`。

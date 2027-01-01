@@ -2,7 +2,7 @@
 name: free-llm-installer
 slug: free-llm-installer
 displayName: 免费 LLM 一键安装
-version: 1.4.1
+version: 1.4.2
 description: 一键安装并实测验证已验证可用的免费 LLM 到 WorkBuddy/Claude Code，无需注册、无需 API Key。覆盖「扫描网关目录 → 测速择优 → 安装写入 → 验证 → 监控」全流程。当用户说「装免费模型」「加免费模型」「免费 LLM」「免费模型一键装」「只要最快的前几个」「只留最好的 5 个」「模型太多挑花眼」「模型列表精简」「测一下免费模型谁快」「免费模型速度排名」「帮我找免费模型」「扫描免费模型」「挑一个最快的免费模型」「验证免费模型可用吗」「免费模型怎么接入」「帮我配几个免费模型」「监控免费模型」「免费模型挂了吗」「kilo 网关」「kilo-auto」「nemotron 免费」「space-bunny」「flint-v1.1-free」「智谱 glm 免费」「zhipu 免费」「glm-4-flash」「glm-4.7-flash」「glm-z1-flash」「glm-4v-flash」「书生 Discovery 免费」「Atria-Dawn」「Sage-A1.5」「探测国外免费模型」「优先用免费模型」时使用。也用于验证已有免费模型配置是否真的可用（tool calling 是否支持、是否限流、是否支持读图），以及定期 watch 监控免费模型是否下线/限流/失去工具调用能力。
 agent_created: true
 ---
@@ -37,7 +37,7 @@ agent_created: true
 | **清 `HTTP_PROXY` 不等于直连** | 清空环境变量后 opencode 仍走系统代理（Go 会读 Windows 注册表代理设置），`NO_PROXY=*` 也不一定生效 | 判断出口 IP 用 `curl https://ipinfo.io/ip` 对比，别看配置。Cloudflare 的 `cf-ray: ...-LAX` 是边缘节点，**不代表**出口在洛杉矶 |
 | **`openrouter/free` 是聚合路由** | 排在 Kilo 免费榜首，但首选模型每轮不同，快慢不可控 | 候选里排除 id 含 `openrouter` 的别名；它不是 OpenRouter 平台，别混淆 |
 | **`:free` 后缀造不出免费档**（2026-11-02 实测） | `minimax/minimax-m2.5:free`、`z-ai/glm-5:free`、`moonshotai/kimi-k2.5:free`、`deepseek/deepseek-r1-0528:free` 全部返回 `The requested model does not exist` | 这些系列在 Kilo 上**只有付费版**（`isFree=false`），`:free` 后缀无效。加模型前先查 `/api/gateway/v1/models` 的 `isFree` 字段，或直接发一次请求验证，别照抄文档 ID |
-| **免费池会整体限流**，Zen 尤其严重 | Zen 直连免费模型返回 `FreeUsageLimitError`（"Free usage limit reached"）；`beam-free` 是 `RegionError`（地区封锁） | Zen 免费层不保证可用，且「能列出来」≠「能调用」。2026-11-02 实测 Zen 8 个免费模型**全部不可用**（7 限流 + 1 地区封锁）；此后可靠来源已变为书生 Discovery + 智谱 + Zen 桥接，Kilo 仅兜底 |
+| **免费池会整体限流**，Zen 尤其严重 | Zen 直连免费模型返回 `FreeUsageLimitError`（"Free usage limit reached"）；`beam-free` 是 `RegionError`（地区封锁） | Zen 免费层不保证可用，且「能列出来」≠「能调用」。2026-11-02 实测 Zen 8 个免费模型**全部不可用**（7 限流 + 1 地区封锁）；此后主力为书生 Discovery + 智谱 + Zen 桥接；Kilo 免 key 池于 2027-01-02 恢复（14 免费档、双工具 11/14 通过），可重新作免 key 主力 |
 | **Kilo 免费池也会整批挂掉** | `recursive/flint-v1.0:free` 返回 `503 no upstreams available`（仍列在目录里，但已无后端） | 目录存活 ≠ 模型可用，**必须实发请求**，重点查 `503`/`429`：429 是高峰限流可重试，503 是真下线 |
 | **Zen 免费额度是硬上限，不是限流**（2026-11-02 实测） | `FreeUsageLimitError`："Free usage limit reached. Free models work in OpenCode; subscribe to OpenCode Go" | 这是**订阅制硬门槛**，退避也没用，短期恢复不了 → 直接从候选剔除。区别于 Kilo 的 429 `PROMOTION_MODEL_LIMIT_REACHED`（限流高峰，约 20min 自恢复） |
 | **WorkBuddy bash 会回收后台进程树**（2026-11-02 实测） | `opencode serve` / `zen_bridge` 用 `&` / `nohup` / `cmd start` 启动，命令一结束就被杀，`/health` 报"连接被拒" | Git Bash 里 `setsid` 不存在。唯一可行解：Python `subprocess.Popen(..., creationflags=DETACHED_PROCESS(0x8)|CREATE_NO_WINDOW(0x08000000))` |
@@ -45,7 +45,7 @@ agent_created: true
 | **智谱 `glm-4.7-flash` 高峰限流严重** | 错误码 `1305`「该模型当前访问量过大」，连测 3 次只有 1 次通过 | 常驻首选用 `glm-4-flash`（永久免费，连测 3/3 通过，工具调用 0.85s）。4.7 只作非高峰备用 |
 | **-workbuddy 加密 apiKey 是 dict**（2026-12-22 / 2027-01-01 实测） | `--verify` 报 `TypeError: can only concatenate str (not "dict") to str`，误判所有模型不可用 | models.json 里 key 形如 `{"$wbEncrypted":...}`；脚本绕过宿主直连，拿不到明文。`_post` 已改为返回明确提示；安装时原样读回 dict 即可，验证请在 WorkBuddy 内做或传明文 key |
 | **推理模型空正文 ≠ 失效**（2026-12-22 实测） | `Sage-S2.1-Flash` 给 600 token 时 HTTP 200 但 `content` 空（思考链吃 1600+）；`glm-4v-flash` 给 2500 报 400 code 1210 | 推理档 `max_tokens` ≥2500；`glm-4v-flash` 上限 1024，给 1000。看正文前先确认 token 预算 |
-| **Kilo 目录端点长期故障**（2026-12-22 / 2027-01-01 连续复现） | `/api/gateway/v1/models` 3×40s 全部读超时，`--discover` 报「没有扫到任何候选」 | 目录挂 ≠ 模型挂：直连已知 ID 仍可用（`flint-v1.1:free` 5.5s、`nemotron-3.5-lightning:free` 13.7s）。别据目录失败删除已装模型（脚本已内置保护） |
+| **Kilo 目录端点会阶段性读超时**（2026-12-22 / 2027-01-01 连续复现，**2027-01-02 已恢复**） | `/api/gateway/v1/models` 3×40s 全部读超时，`--discover` 报「没有扫到任何候选」；01-02 复测 0.69s / 650KB / 484 模型恢复正常 | 目录挂 ≠ 模型挂：故障期间直连已知 ID 仍可用（`flint-v1.1:free` 5.5s、`nemotron-3.5-lightning:free` 13.7s）。别据目录失败删除已装模型（脚本已内置保护），隔天再复测 |
 | **Zen 皇冠模型彻底删除**（2026-12-14 / 12-22 实测） | `space-bunny-free` / `longcat-2.5-preview-free` / `pulse-alpha` 从全量目录消失，切换器 profile 成空指向 | 新皇冠 `flint-v1.1-free`（2.3s，并行双 tool_use 全通）；Zen 免费名单 11 个，须经桥接 8787 调用 |
 | **旧免费 ID 持续下架** | `cohere/north-mini-code:free` 404、`reflection/beam-free` 从 Zen 删除、`nvidia/nemotron-3.5-super-vl:free` 直连 25s 超时 | 默认清单已剔除；每次 `--pick` / `--report` 必须真发请求，不照抄历史名单 |
 
@@ -69,15 +69,38 @@ agent_created: true
 
 ### 备选池（免 key / 桥接，不稳定或需人工起链路）
 
-| 来源 | 代表模型 | 状态（2027-01-01） |
+| 来源 | 代表模型 | 状态（2027-01-02） |
 |---|---|---|
-| **Kilo Gateway**（免 key） | `recursive/flint-v1.1:free`、`nvidia/nemotron-3.5-lightning:free` | 目录端点 3×40s 连续超时；直连 5.5s / 13.7s 可用，仅作零注册兜底 |
+| **Kilo Gateway**（免 key） | `kilo-auto/free`、`recursive/flint-v1.1:free`、`reflection/beam-contributor` 等 14 档 | ✅ **目录已恢复**（0.69s / 484 模型）；双工具 11/14 通过，稳定 2~5s，免 key 可用 |
 | **OpenCode Zen**（须桥接 8787） | `flint-v1.1-free`（皇冠，2.3s）、`deepseek-v4.1-flash-free`、`iceman-free`、`nemotron-3.5-super-vl-free` 等 11 个 | 目录 144 模型 / 11 免费；12-22 经桥接实测 10 可用（`jev-1.13-free` 上游 502）；桥接未起时不可用 |
 
 > ⚠️ `space-bunny-free` / `longcat-2.5-preview-free` / `pulse-alpha` 已从 Zen 全量目录**彻底删除**，
 > 切换器皇冠 profile 已迁移至 `zen-flint`（`flint-v1.1-free`，端口 3463）。
 > ⚠️ Kilo 429 `PROMOTION_MODEL_LIMIT_REACHED` 是**限流高峰**（约 20min 自恢复），
 > 和 Zen 的 `FreeUsageLimitError`（订阅硬上限）性质不同，别混。
+
+#### Kilo 免费池实测（2027-01-02，双 `get_weather` 工具调用基准）
+
+目录 `/api/gateway/v1/models` 共 484 模型；按 `isFree=true` 筛出 **14 个免费档**
+（其中 `reflection/beam-contributor`、`stealth/glyph-cluster` **不带 `:free` 后缀**，只按后缀扫会漏）。
+瞬时有 3 个失败（429 / 503 ×2），**两轮连测均已通过的是以下 4 个**：
+
+| 模型 id | 上下文 | 首轮 | 复测 | 备注 |
+|---|---|---|---|---|
+| `kilo-auto/free` | 256K | 2.0s / 2 tool | 2.0s / 2 tool | **最稳·免 key 首选**（自动路由） |
+| `recursive/flint-v1.1:free` | 262K | 4.9s / 2 | 4.4s / 2 | 稳定 |
+| `reflection/beam-contributor` | 1M | 1.9s / 2 | 3.9s / 2 | `beam-free` 后继，1M 稳定 |
+| `nvidia/nemotron-3-ultra-550b-a55b:free` | 1M | 1.8s / 1 | 2.6s / 1 | 快，但本基准只调 1 次工具 |
+
+其余单次通过但抖动/未复测：`upstage/solar-mini-4-5-free`（524K，1.7s→13.5s）、
+`nvidia/nemotron-3.5-lightning:free`（1M，1.9s/1→14.2s/2）、
+`liquid/lfm-3-1.7b:free`（262K，2.6s）、`~recursive/flint-latest:free`（262K，5.7s）、
+`stealth/glyph-cluster`（256K，6.6s）、`scaledown/toolcall:free`（1M，26.4s，仅 1 tool）。
+失败：`prime-intellect/intellect-4:free`（首轮 2.7s，复测 429）、
+`particle-ai/particle-1:free`（429）、`nvidia/nemotron-3.5-super-vl:free` 与
+`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`（均 HTTP 503 上游暂不可用）。
+> 沿用踩坑表铁律：**单次采样不可信**，加模型前至少两轮实发请求；`scaledown/toolcall:free`
+> 在 01-01 连接失败、01-02 已恢复，说明 Kilo 故障多为短时上游波动。
 
 ### 智谱 BigModel 梯队（需 key，但有**永久免费**档）
 > 用 `--zhipu-key <KEY>` 安装；key 形如 `xxxxxxx.YYYYYYYY`（用户已有，见 glm profile）。
@@ -96,7 +119,8 @@ agent_created: true
 - ~~`cohere/north-mini-code:free`~~（Kilo）：HTTP 404 `model does not exist`，2026-12-22 已从 `models.json` 删除。
 - ~~`space-bunny-free`~~（Zen）：全量目录已删，切换器改指 `zen-flint`。
 - `glm-4.6v-flash`：持续 1305 服务器过载，用户侧无解，不加。
-- `nvidia/nemotron-3.5-super-vl:free` / `scaledown/toolcall:free`（Kilo）：2027-01-01 直连 25s 超时 / 连接失败。
+- `nvidia/nemotron-3.5-super-vl:free`（Kilo）：2027-01-01 直连 25s 超时，01-02 复测 HTTP 503 上游暂不可用，暂不加。
+- `scaledown/toolcall:free`（Kilo）：2027-01-01 连接失败，01-02 已恢复（26.4s / 1 tool），太慢不入首选。
 
 ## 国内外平台免费格局（时效内 + 效果好）
 
@@ -105,13 +129,13 @@ agent_created: true
 | **书生 Discovery**（共享 key） | Atria-Dawn / Sage-A1.5-1124 / Sage-S2.1-Flash | ✅ 免费·512K | 文本/工具/推理/读图 | ✅ 直连 200 |
 | **智谱 BigModel**（需 key） | GLM-4-Flash / GLM-4.7-Flash / GLM-Z1-Flash / GLM-4V-Flash | ✅ 永久/限时免费 | 文本/工具/推理/读图 | ✅ 直连 200 |
 | **OpenCode Zen**（须桥接） | 11 个 `-free`，皇冠 `flint-v1.1-free` | ⚠️ 名单频繁换血 | 文本/工具/读图 | ⚠️ 仅桥接 8787 |
-| **Kilo 网关**（免 key） | `flint-v1.1:free` / `nemotron-3.5-lightning:free` 等 | ⚠️ 目录端点持续超时 | 文本/工具 | ⚠️ 直连慢，兜底 |
+| **Kilo 网关**（免 key） | 14 免费档，首选 `kilo-auto/free` / `flint-v1.1:free` / `beam-contributor` | ✅ 目录 01-02 已恢复 | 文本/工具/读图(omni) | ✅ 直连 2~5s 稳定 |
 | **硅基流动 SiliconFlow**（需国内手机注册） | GLM 系列蒸馏 / DeepSeek-R1-Distill 等 | ✅ 免费·1K RPM | 文本为主 | 本机暂无 key |
 | ~~**OpenRouter**~~ | ~~19 个 `:free` 模型~~ | **已移除**：清单免 key 可读但调用必须有自己的 key，本机长期无法注册 | — | — |
 | Groq / Together / HF / Mistral / Google | 各有免费档 | ❌ 国内被 CF/代理封 | — | ❌ 不可达/需 key |
 
 **结论**：本机最稳的免费组合 = **书生 Discovery 3 档（512K，Atria-Dawn 主力）+ 智谱 GLM-4-Flash / GLM-4V-Flash**（永久免费·最快，覆盖工具调用与读图）+
-**Zen 桥接 / Kilo 免 key** 作零注册兜底。DeepSeek-V4 是**付费**的，自动模式易烧钱，非必要别用。
+**Zen 桥接 / Kilo 免 key** 作零注册兜底（2027-01-02 Kilo 目录恢复、14 免费档两轮连测稳定 2~5s，免 key 场景可优先试 Kilo）。DeepSeek-V4 是**付费**的，自动模式易烧钱，非必要别用。
 
 ## 执行流程
 
@@ -411,7 +435,7 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 - 免费模型**不适合当生产主力**：额度小，agent 循环一轮要 5-20 次调用。
 - 免费池高峰会 429（尤其智谱 glm-4.7-flash）；换 `glm-4-flash` 或书生 `Atria-Dawn` 更稳。
 - 国外平台（Groq/Together/HF/Mistral/Google）从国内网络基本不可达或被 CF 拦，且都要自己的 key。
-  OpenRouter 同样要 key，已从脚本里移除。当前可靠来源 = **书生 Discovery + 智谱 + 本地 Zen 桥接**，Kilo 免 key 仅兜底。
+  OpenRouter 同样要 key，已从脚本里移除。当前可靠来源 = **书生 Discovery + 智谱 + 本地 Zen 桥接 + Kilo 免 key（01-02 目录恢复）**。
 - 免费池名单平均 2~4 周就会大轮换（2026-11-02 → 12-14 → 12-22 → 2027-01-01 已四度变化），
   建议每两周跑一次 `--report` 并据此刷新本技能的内置清单。
 - 免费渠道的数据可能进上游训练集，**不要放密钥、用户数据、生产代码**。
@@ -420,6 +444,7 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 
 ## 版本记录
 
+- **v1.4.2（2027-01-02）**：Kilo 目录端点恢复（0.69s / 484 模型），修正「长期故障 / 仅兜底」记录；补 14 个 `isFree` 免费档双工具两轮实测（稳定 4 个：`kilo-auto/free`、`flint-v1.1:free`、`beam-contributor`、`nemotron-3-ultra-550b-a55b:free`），记录不带 `:free` 后缀的免费档与瞬时 429/503 抖动。仅更新本地 SKILL.md，未推远端。
 - **v1.4.1（2027-01-02）**：修正「`opencode run` 非交互调用必挂死」的过时结论（本次 11s 成功返回 OK，保留不进定时任务的建议）；补 Zen 11 个免费模型全量双 tool_use 实测（9/11 可用）。
 - **v1.4.0（2027-01-01）**：跟随免费池大轮换——`FREE_MODELS` 剔除已下架的 `beam-free` 与 404 的 `north-mini-code:free`；新增书生 Discovery 免费 512K 三档（`Atria-Dawn` / `Sage-A1.5-1124` / `Sage-S2.1-Flash`）及 `--discovery-key`；`OWNED_VENDORS` 纳入 `InternLM`；修复 WorkBuddy 加密 `apiKey` dict 导致的 `TypeError`；更新踩坑表与 Zen 皇冠迁移（`zen-flint` / `flint-v1.1-free`）。
 - **v1.3.0（2026-10-16）**：Zen 免费通道巡检 + GEO 地区封锁判定。
