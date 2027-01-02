@@ -18,7 +18,7 @@ free-llm-installer/                # 本目录本身就是一个 WorkBuddy 技�
 │   ├── ccproxy.py                 # Anthropic→OpenAI 本地网关（切换器依赖）
 │   └── ccproxy-vision.cmd         # 拉起读图代理实例（3458 端口）
 └── examples/                      # 配置模板（key 已脱敏为占位符）
-    ├── models.json.example        # WorkBuddy 自定义模型模板
+    ├── models.json.example        # WorkBuddy 自定义模型模板（当前 12 档脱敏快照，2027-01-02）
     └── glm-profile.example.json   # Claude Code profile 模板
 ```
 
@@ -103,8 +103,9 @@ GLM-4.7 / GLM-4-Flash。要新增模型，在 `claude_model_switcher.pyw` 的
 
 ## 安全提示
 
-- `examples/` 里的 key 均为占位符 `<YOUR_ZHIPU_API_KEY>` / `<YOUR_DEEPSEEK_API_KEY>`，
-  **真实 key 永不入库**。
+- `examples/models.json.example` 是 2027-01-02 线上 12 档配置的**脱敏快照**（7 个自有 key 档
+  已替换为 `<YOUR_ZHIPU_API_KEY>` / `<YOUR_INTERNLM_API_KEY>` / `<YOUR_DEEPSEEK_API_KEY>` /
+  `<YOUR_TOKENPLAN_API_KEY>`，5 个 Kilo 免 key 档保留字面量 `anonymous`），**真实 key 永不入库**。
 - 不要把 `~/.workbuddy/models.json`、`~/.claude/profiles/*.json` 直接提交。
 - DeepSeek-V4 是**付费**模型，Claude Code 开自动模式极易烧钱，默认别选它。
 

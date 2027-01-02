@@ -4,9 +4,10 @@
     "name": "DeepSeek-V4 Flash (付费)",
     "vendor": "DeepSeek",
     "url": "https://api.deepseek.com/chat/completions",
-    "apiKey": "<YOUR_DEEPSEEK_API_KEY>",
-    "supportsToolCall": true,
+    "maxInputTokens": 128000,
+    "maxOutputTokens": 32000,
     "supportsImages": true,
+    "supportsToolCall": true,
     "supportsReasoning": true,
     "reasoning": {
       "defaultEffort": "high",
@@ -18,108 +19,219 @@
         "xhigh",
         "max"
       ]
-    }
+    },
+    "apiKey": "<YOUR_DEEPSEEK_API_KEY>"
   },
   {
-    "id": "kilo-auto/free",
-    "name": "Kilo Auto (Free)",
-    "vendor": "Kilo Gateway",
-    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
-    "apiKey": "anonymous",
+    "id": "Atria-Dawn",
+    "name": "Atria-Dawn (书生Discovery·免费·512K·Agent最强)",
+    "vendor": "InternLM",
+    "url": "https://discovery-api.intern-ai.org.cn/v1/chat/completions",
+    "maxInputTokens": 512000,
+    "maxOutputTokens": 32000,
     "supportsToolCall": true,
     "supportsImages": false,
     "supportsReasoning": true,
     "reasoning": {
-      "defaultEffort": "medium",
+      "defaultEffort": "off",
       "supportedEfforts": [
+        "off",
         "minimal",
         "low",
         "medium",
-        "high",
-        "xhigh",
-        "max"
+        "high"
       ]
-    }
+    },
+    "compat": {
+      "thinkingFormat": "qwen-chat-template"
+    },
+    "thinkingLevelMap": {
+      "off": "off",
+      "minimal": "minimal",
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "apiKey": "<YOUR_INTERNLM_API_KEY>"
   },
   {
-    "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-    "name": "Kilo Omni 读图 (Free)",
-    "vendor": "Kilo Gateway",
-    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
-    "apiKey": "anonymous",
+    "id": "Sage-A1.5-1124",
+    "name": "Sage-A1.5-1124 (书生Discovery·免费·512K·多模态·A1.5新版)",
+    "vendor": "InternLM",
+    "url": "https://discovery-api.intern-ai.org.cn/v1/chat/completions",
+    "maxInputTokens": 512000,
+    "maxOutputTokens": 32000,
     "supportsToolCall": true,
     "supportsImages": true,
     "supportsReasoning": true,
     "reasoning": {
-      "defaultEffort": "medium",
+      "defaultEffort": "off",
       "supportedEfforts": [
+        "off",
         "minimal",
         "low",
         "medium",
-        "high",
-        "xhigh",
-        "max"
+        "high"
       ]
-    }
+    },
+    "compat": {
+      "thinkingFormat": "qwen-chat-template"
+    },
+    "thinkingLevelMap": {
+      "off": "off",
+      "minimal": "minimal",
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "apiKey": "<YOUR_INTERNLM_API_KEY>"
   },
   {
-    "id": "glm-4.7-flash",
-    "name": "GLM-4.7-Flash (Free)",
-    "vendor": "Zhipu AI",
-    "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
+    "id": "Sage-S2.1-Flash",
+    "name": "Sage-S2.1-Flash (书生Discovery·免费·512K·多模态Flash)",
+    "vendor": "InternLM",
+    "url": "https://discovery-api.intern-ai.org.cn/v1/chat/completions",
+    "maxInputTokens": 512000,
+    "maxOutputTokens": 32000,
+    "supportsToolCall": true,
+    "supportsImages": true,
+    "supportsReasoning": true,
+    "reasoning": {
+      "defaultEffort": "off",
+      "supportedEfforts": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "compat": {
+      "thinkingFormat": "qwen-chat-template"
+    },
+    "thinkingLevelMap": {
+      "off": "off",
+      "minimal": "minimal",
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "apiKey": "<YOUR_INTERNLM_API_KEY>"
+  },
+  {
+    "id": "deepseek-v4.1-flash-1214",
+    "name": "DeepSeek-V4.1-Flash-1214 (书生TokenPlan·1M·Agent)",
+    "vendor": "InternLM · TokenPlan",
+    "url": "http://127.0.0.1:3487/v1/chat/completions",
+    "maxInputTokens": 1048576,
+    "maxOutputTokens": 32000,
     "supportsToolCall": true,
     "supportsImages": false,
     "supportsReasoning": true,
     "reasoning": {
-      "defaultEffort": "medium",
+      "defaultEffort": "high",
       "supportedEfforts": [
-        "minimal",
         "low",
-        "medium",
         "high",
-        "xhigh",
         "max"
       ]
-    }
+    },
+    "apiKey": "<YOUR_TOKENPLAN_API_KEY>"
   },
   {
     "id": "glm-4-flash",
-    "name": "GLM-4-Flash (Free)",
+    "name": "GLM-4-Flash (智谱·永久免费·综合最快)",
     "vendor": "Zhipu AI",
     "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
+    "maxInputTokens": 128000,
+    "maxOutputTokens": 8192,
     "supportsToolCall": true,
     "supportsImages": false,
-    "supportsReasoning": false
-  },
-  {
-    "id": "glm-z1-flash",
-    "name": "GLM-Z1-Flash (Free·推理)",
-    "vendor": "Zhipu AI",
-    "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
-    "supportsToolCall": false,
-    "supportsImages": false,
-    "supportsReasoning": true
+    "supportsReasoning": false,
+    "apiKey": "<YOUR_ZHIPU_API_KEY>"
   },
   {
     "id": "glm-4v-flash",
-    "name": "GLM-4V-Flash (Free·读图)",
+    "name": "GLM-4V-Flash (智谱·免费读图)",
     "vendor": "Zhipu AI",
     "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
+    "maxInputTokens": 128000,
+    "maxOutputTokens": 8192,
     "supportsToolCall": false,
     "supportsImages": true,
-    "supportsReasoning": false
+    "supportsReasoning": false,
+    "apiKey": "<YOUR_ZHIPU_API_KEY>"
   },
   {
-    "id": "glm-4.1v-thinking-flash",
-    "name": "GLM-4.1V-Thinking-Flash (Free·视觉推理)",
-    "vendor": "Zhipu AI",
-    "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
-    "supportsToolCall": false,
+    "id": "kilo-auto/free",
+    "name": "free (Free)",
+    "vendor": "Kilo Gateway",
+    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
+    "apiKey": "anonymous",
+    "supportsToolCall": true,
+    "supportsImages": false,
+    "supportsReasoning": true,
+    "reasoning": {
+      "defaultEffort": "medium",
+      "supportedEfforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  },
+  {
+    "id": "liquid/lfm-3-1.7b:free",
+    "name": "lfm-3-1.7b:free (Free)",
+    "vendor": "Kilo Gateway",
+    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
+    "apiKey": "anonymous",
+    "supportsToolCall": true,
+    "supportsImages": false,
+    "supportsReasoning": true,
+    "reasoning": {
+      "defaultEffort": "medium",
+      "supportedEfforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  },
+  {
+    "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "name": "nemotron-3-ultra-550b-a55b:free (Free)",
+    "vendor": "Kilo Gateway",
+    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
+    "apiKey": "anonymous",
+    "supportsToolCall": true,
+    "supportsImages": false,
+    "supportsReasoning": true,
+    "reasoning": {
+      "defaultEffort": "medium",
+      "supportedEfforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  },
+  {
+    "id": "particle-ai/particle-1:free",
+    "name": "particle-1:free (Free)",
+    "vendor": "Kilo Gateway",
+    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
+    "apiKey": "anonymous",
+    "supportsToolCall": true,
     "supportsImages": true,
     "supportsReasoning": true,
     "reasoning": {
@@ -135,13 +247,24 @@
     }
   },
   {
-    "id": "glm-4.6v-flash",
-    "name": "GLM-4.6V-Flash (Free·读图·⚠️不稳定)",
-    "vendor": "Zhipu AI",
-    "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    "apiKey": "<YOUR_ZHIPU_API_KEY>",
-    "supportsToolCall": false,
-    "supportsImages": true,
-    "supportsReasoning": false
+    "id": "recursive/flint-v1.1:free",
+    "name": "flint-v1.1:free (Free)",
+    "vendor": "Kilo Gateway",
+    "url": "https://api.kilo.ai/api/gateway/v1/chat/completions",
+    "apiKey": "anonymous",
+    "supportsToolCall": true,
+    "supportsImages": false,
+    "supportsReasoning": true,
+    "reasoning": {
+      "defaultEffort": "medium",
+      "supportedEfforts": [
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
   }
 ]
