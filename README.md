@@ -3,7 +3,7 @@
 把「免费 / 免 key 大模型」一键装进 WorkBuddy 自定义模型，并附带一个 Claude Code 桌面模型切换器。
 
 > 目标：让普通人打开即用，优先用免费模型，不花冤枉钱。
-> 当前版本：**v1.5.3**（2027-01-02 新增 `--bridge-up` 看门狗保活 Zen 桥接；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
+> 当前版本：**v1.5.4**（2027-01-02 文档命令统一为 `curl.exe`，兼容 PowerShell；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
 
 ## 目录结构
 
@@ -90,7 +90,7 @@ schtasks /Create /TN "FreeLLM-BridgeWatchdog" /TR "\"C:\Users\DELL\.workbuddy\bi
 schtasks /Create /TN "FreeLLM-BridgeOnLogon" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --bridge-up" /SC ONLOGON /F
 ```
 
-只在实际拉起时写一行 `~/.workbuddy/bridge_watchdog.log`；验证：`curl -s --noproxy "*" http://127.0.0.1:8787/health`。
+只在实际拉起时写一行 `~/.workbuddy/bridge_watchdog.log`；验证（PowerShell / cmd 通用，勿省 `.exe`，否则 PowerShell 会把 `curl` 当成 `Invoke-WebRequest`）：`curl.exe -s --noproxy "*" http://127.0.0.1:8787/health`。
 
 ## 桌面切换器（tools/）
 

@@ -2,7 +2,7 @@
 name: free-llm-installer
 slug: free-llm-installer
 displayName: 免费 LLM 一键安装
-version: 1.5.3
+version: 1.5.4
 description: 一键安装并实测验证已验证可用的免费 LLM 到 WorkBuddy/Claude Code，无需注册、无需 API Key。覆盖「扫描网关目录 → 测速择优 → 安装写入 → 验证 → 监控」全流程。当用户说「装免费模型」「加免费模型」「免费 LLM」「免费模型一键装」「只要最快的前几个」「只留最好的 5 个」「模型太多挑花眼」「模型列表精简」「测一下免费模型谁快」「免费模型速度排名」「帮我找免费模型」「扫描免费模型」「挑一个最快的免费模型」「验证免费模型可用吗」「免费模型怎么接入」「帮我配几个免费模型」「监控免费模型」「免费模型挂了吗」「kilo 网关」「kilo-auto」「nemotron 免费」「space-bunny」「flint-v1.1-free」「智谱 glm 免费」「zhipu 免费」「glm-4-flash」「glm-4.7-flash」「glm-z1-flash」「glm-4v-flash」「书生 Discovery 免费」「Atria-Dawn」「Sage-A1.5」「探测国外免费模型」「优先用免费模型」时使用。也用于验证已有免费模型配置是否真的可用（tool calling 是否支持、是否限流、是否支持读图），以及定期 watch 监控免费模型是否下线/限流/失去工具调用能力。
 agent_created: true
 ---
@@ -34,14 +34,14 @@ agent_created: true
 | **Kilo 目录端点会读超时** | 刚跑完并发测速后 `api.kilo.ai/.../models` 偶发 timeout，导致候选为 0 | 拉清单一律重试 3 次（已内置），不要一次失败就判定下线 |
 | **`isFree` 比定价可靠** | `pricing.prompt=="0"` 会把 lyria（按首收费的音乐模型）当免费模型 | 优先读 `isFree`；并用 `output_modalities==["text"]` 排除非聊天模型 |
 | **Zen 会按出口 IP 封禁（FreeTierError）** | 桥接返回 200 但 `parts` 空、tokens 全 0，日志 `in=0 out=0`；真实错误埋在 `info.error.data.message`：`detected abusive traffic from this IP` | 与账号和配置无关，换出口 IP 才能解。**必须看 `info.error` 才能定位**，否则会误判成「模型挂了」。自检用 `python scripts/zen_check.py`（会打印当前出口 IP） |
-| **清 `HTTP_PROXY` 不等于直连** | 清空环境变量后 opencode 仍走系统代理（Go 会读 Windows 注册表代理设置），`NO_PROXY=*` 也不一定生效 | 判断出口 IP 用 `curl https://ipinfo.io/ip` 对比，别看配置。Cloudflare 的 `cf-ray: ...-LAX` 是边缘节点，**不代表**出口在洛杉矶 |
+| **清 `HTTP_PROXY` 不等于直连** | 清空环境变量后 opencode 仍走系统代理（Go 会读 Windows 注册表代理设置），`NO_PROXY=*` 也不一定生效 | 判断出口 IP 用 `curl.exe https://ipinfo.io/ip` 对比，别看配置。Cloudflare 的 `cf-ray: ...-LAX` 是边缘节点，**不代表**出口在洛杉矶 |
 | **`openrouter/free` 是聚合路由** | 排在 Kilo 免费榜首，但首选模型每轮不同，快慢不可控 | 候选里排除 id 含 `openrouter` 的别名；它不是 OpenRouter 平台，别混淆 |
 | **`:free` 后缀造不出免费档**（2026-11-02 实测） | `minimax/minimax-m2.5:free`、`z-ai/glm-5:free`、`moonshotai/kimi-k2.5:free`、`deepseek/deepseek-r1-0528:free` 全部返回 `The requested model does not exist` | 这些系列在 Kilo 上**只有付费版**（`isFree=false`），`:free` 后缀无效。加模型前先查 `/api/gateway/v1/models` 的 `isFree` 字段，或直接发一次请求验证，别照抄文档 ID |
 | **免费池会整体限流**，Zen 尤其严重 | Zen 直连免费模型返回 `FreeUsageLimitError`（"Free usage limit reached"）；`beam-free` 是 `RegionError`（地区封锁） | Zen 免费层不保证可用，且「能列出来」≠「能调用」。2026-11-02 实测 Zen 8 个免费模型**全部不可用**（7 限流 + 1 地区封锁）；此后主力为书生 Discovery + 智谱 + Zen 桥接；Kilo 免 key 池于 2027-01-02 恢复（14 免费档、双工具 11/14 通过），可重新作免 key 主力 |
 | **Kilo 免费池也会整批挂掉** | `recursive/flint-v1.0:free` 返回 `503 no upstreams available`（仍列在目录里，但已无后端） | 目录存活 ≠ 模型可用，**必须实发请求**，重点查 `503`/`429`：429 是高峰限流可重试，503 是真下线 |
 | **Zen 免费额度是硬上限，不是限流**（2026-11-02 实测） | `FreeUsageLimitError`："Free usage limit reached. Free models work in OpenCode; subscribe to OpenCode Go" | 这是**订阅制硬门槛**，退避也没用，短期恢复不了 → 直接从候选剔除。区别于 Kilo 的 429 `PROMOTION_MODEL_LIMIT_REACHED`（限流高峰，约 20min 自恢复） |
 | **WorkBuddy bash 会回收后台进程树**（2026-11-02 实测） | `opencode serve` / `zen_bridge` 用 `&` / `nohup` / `cmd start` 启动，命令一结束就被杀，`/health` 报"连接被拒" | Git Bash 里 `setsid` 不存在。唯一可行解：Python `subprocess.Popen(..., creationflags=DETACHED_PROCESS(0x8)|CREATE_NO_WINDOW(0x08000000))` |
-| **HTTP_PROXY 会劫持 localhost 请求**（2026-11-02 实测） | 环境有 `HTTP_PROXY=127.0.0.1:3630`，curl/python 请求 127.0.0.1 被塞进代理，报"目标计算机积极拒绝"假象 | 本地桥接探测一律用 `urllib.request.build_opener(urllib.request.ProxyHandler({}))` 或 `curl --noproxy '*'`。**看到"连接被拒"先排除代理，再怀疑进程** |
+| **HTTP_PROXY 会劫持 localhost 请求**（2026-11-02 实测） | 环境有 `HTTP_PROXY=127.0.0.1:3630`，curl/python 请求 127.0.0.1 被塞进代理，报"目标计算机积极拒绝"假象 | 本地桥接探测一律用 `urllib.request.build_opener(urllib.request.ProxyHandler({}))` 或 `curl.exe --noproxy '*'`。**看到"连接被拒"先排除代理，再怀疑进程** |
 | **智谱 `glm-4.7-flash` 高峰限流严重** | 错误码 `1305`「该模型当前访问量过大」，连测 3 次只有 1 次通过 | 常驻首选用 `glm-4-flash`（永久免费，连测 3/3 通过，工具调用 0.85s）。4.7 只作非高峰备用 |
 | **-workbuddy 加密 apiKey 是 dict**（2026-12-22 / 2027-01-01 实测） | `--verify` 报 `TypeError: can only concatenate str (not "dict") to str`，误判所有模型不可用 | models.json 里 key 形如 `{"$wbEncrypted":...}`；脚本绕过宿主直连，拿不到明文。`_post` 已改为返回明确提示；安装时原样读回 dict 即可，验证请在 WorkBuddy 内做或传明文 key |
 | **推理模型空正文 ≠ 失效**（2026-12-22 实测） | `Sage-S2.1-Flash` 给 600 token 时 HTTP 200 但 `content` 空（思考链吃 1600+）；`glm-4v-flash` 给 2500 报 400 code 1210 | 推理档 `max_tokens` ≥2500；`glm-4v-flash` 上限 1024，给 1000。看正文前先确认 token 预算 |
@@ -355,11 +355,17 @@ schtasks /Create /TN "FreeLLM-BridgeOnLogon" /TR "\"C:\Users\DELL\.workbuddy\bin
 
 ```bat
 schtasks /Run /TN "FreeLLM-BridgeWatchdog"
-curl -s --noproxy "*" http://127.0.0.1:8787/health
+curl.exe -s --noproxy "*" http://127.0.0.1:8787/health
 type "%USERPROFILE%\.workbuddy\bridge_watchdog.log"
 :: 卸载：schtasks /Delete /TN "FreeLLM-BridgeWatchdog" /F
 ::      schtasks /Delete /TN "FreeLLM-BridgeOnLogon" /F
 ```
+
+> ⚠️ Windows 的 **PowerShell** 里 `curl` 是 `Invoke-WebRequest` 的别名，不认 `-s` / `--noproxy`，
+> 会表现为报错或「没反应」。所以全文一律写 **`curl.exe`**（cmd / PowerShell 均可用）；
+> 若用 PowerShell 原生命令，等价写法是
+> `(Invoke-WebRequest -Uri 'http://127.0.0.1:8787/health' -UseBasicParsing -TimeoutSec 3).Content`。
+> 另外桥接只绑 IPv4 `127.0.0.1`，`/health` 返回纯 JSON 而非网页，看不到界面属正常。
 
 **五道安全闸门**（缺一不可，否则自动刷新会把主力配置洗掉）：
 1. **范围隔离**：`is_auto_manageable()` 只圈定 URL 指向 Kilo / 本地桥接的免 key 池；
@@ -529,6 +535,7 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 
 ## 版本记录
 
+- **v1.5.4（2027-01-02）**：文档修正——所有 `curl` 命令改为 `curl.exe`，避免 PowerShell 中 `curl` 作为 `Invoke-WebRequest` 别名不认 `-s` / `--noproxy` 导致「健康检查没反应」的误判；补充 IPv4 绑定与 `/health` 纯 JSON 说明。仅本地，未推远端。
 - **v1.5.3（2027-01-02）**：新增 `--bridge-up` 看门狗模式（秒级保活 Zen 桥接，不扫目录不写配置，仅在拉起时追加 `bridge_watchdog.log`），配套 10 分钟 + 登录自启两条 Windows 计划任务命令，解决工具会话 Job Object 回收后台进程导致的桥接掉线。仅本地，未推远端。
 - **v1.5.2（2027-01-02）**：`--sync` 默认保留 Zen 桥接常驻（保证写进配置的 Zen 模型随时可用），新增 `--stop-bridge-after` 反向开关、`--keep-bridge` 降为兼容别名；结束观察期去掉 `--dry-run`，正式写入 5 个稳定 Kilo 免 key 档（共 12 个模型，受保护 7 个不动），桥接常驻在线并实测通过。仅本地，未推远端。
 - **v1.5.1（2027-01-02）**：`--sync` 纳入 Zen 桥接——新增 `ZenBridgeSession` 按需临时拉起 `opencode serve:41234` + `zen_bridge:8787`，测完逆序全停（支持 `--keep-bridge` 常驻 / `--no-zen` 仅 Kilo），启动失败降级为仅 Kilo；混测默认并发降至 3 以抑制 429。仅本地，未推远端。
