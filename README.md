@@ -3,7 +3,7 @@
 把「免费 / 免 key 大模型」一键装进 WorkBuddy 自定义模型，并附带一个 Claude Code 桌面模型切换器。
 
 > 目标：让普通人打开即用，优先用免费模型，不花冤枉钱。
-> 当前版本：**v1.4.2**（2027-01-02 Kilo 目录恢复 + 14 免费档两轮实测；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
+> 当前版本：**v1.5.2**（2027-01-02 `--sync` 正式写配置且 Zen 桥接默认常驻；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
 
 ## 目录结构
 
@@ -59,7 +59,27 @@ python scripts/install_free_llms.py --report
 
 # 单独探测国外平台（OpenRouter 等）免费模型可达性
 python scripts/install_free_llms.py --probe-foreign
+
+# 无人值守自动刷新免 key 免费池（正式写配置，默认保留 Zen 桥接常驻）
+python scripts/install_free_llms.py --sync
+python scripts/install_free_llms.py --sync --dry-run   # 可选：只出结论不写配置
 ```
+
+### 定时自动刷新（Windows）
+
+用普通终端执行（每 6 小时一轮，无黑框）：
+
+```bat
+schtasks /Create /TN "FreeLLM-AutoSync" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --sync" /SC HOURLY /MO 6 /F
+```
+
+`--sync` 默认自动按需拉起 `opencode serve:41234` + `zen_bridge:8787`，
+把 Kilo + Zen 免 key 池一起两轮非流式双工具实测，任一轮 429/503 即否决；
+**结束后默认保留桥接常驻**（写进配置的 Zen 模型指向 `127.0.0.1:8787`，停掉会连不上），
+可用 `--stop-bridge-after` 改为测完即停、`--no-zen` 只扫 Kilo。
+已装健康者留任优先，新候选须快 ≥1.0s 才顶替；自有 key 的智谱/书生模型永不自动删。
+有变化才备份并原子写入 `models.json`，同时追加 `sync.log`；无变化零写入。
+WorkBuddy 需重启才读到新列表；电脑重启后桥接不会自启，下次 `--sync` 会自动重新拉起。
 
 ## 桌面切换器（tools/）
 

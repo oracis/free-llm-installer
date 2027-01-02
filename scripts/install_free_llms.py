@@ -103,6 +103,7 @@ import json
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -246,6 +247,11 @@ OWNED_VENDORS = ("Kilo Gateway", "OpenCode Zen", "Zhipu AI", "InternLM")
 # 手工经桥接装进来的 Zen 模型，vendor 常被写成 opencode，也算本体系
 OWNED_VENDOR_ALIAS = ("opencode", "zen")
 
+# 自有 key / 付费 / 本地模型：绝不参与 --pick / --auto / --sync 的自动增删。
+# 这些条目要么带用户自己的密钥（WorkBuddy 会存成加密 dict，脚本无法直连解密），
+# 要么是付费/本地服务；自动重选若把它们当「未入选」删掉，会直接破坏用户主力配置。
+PROTECTED_VENDORS = ("Zhipu AI", "InternLM")
+
 
 def is_managed(m):
     """这个条目是不是「本脚本体系内」的模型。
@@ -262,6 +268,21 @@ def is_managed(m):
         return True
     url = str(m.get("url") or "")
     return any(h.split("//")[-1] in url for h in BRIDGE_HOSTS)
+
+
+def is_auto_manageable(m):
+    """是否属于「可只凭网关目录动态增删」的免 key 池（Kilo / 本地 Zen 桥接）。
+
+    与 is_managed() 的区别：is_managed 用于识别「本体系装过的」，包含需 key 的
+    智谱/书生；is_auto_manageable 只圈定自动扫描可安全替换的那部分。带加密 key
+    的自有模型不在此列，因此自动巡检不会把「解不开 key」误判成「模型挂了」，
+    更不会在重选时把它们当作未入选删掉。
+    """
+    if not isinstance(m, dict):
+        return False
+    url = str(m.get("url") or "")
+    return "api.kilo.ai" in url or any(
+        h.split("//")[-1] in url for h in BRIDGE_HOSTS)
 
 
 DEFAULT_MODELS_PATH = os.path.join(
@@ -742,9 +763,9 @@ def cmd_auto(args):
     jobs = max(1, min(8, getattr(args, "bench_jobs", 6) or 6))
     timeout = getattr(args, "bench_timeout", 90)
 
-    models = [m for m in load_models(path) if is_managed(m)]
+    models = [m for m in load_models(path) if is_auto_manageable(m)]
     if not models:
-        print("[auto] 配置里没有托管模型，直接全量选。")
+        print("[auto] 配置里没有可自动管理的免 key 模型，直接全量选（自有 key 模型不受影响）。")
         rc = cmd_pick(args)
         if rc == 0:
             st = _load_auto_state()
@@ -1020,8 +1041,8 @@ def cmd_pick(args):
         return ""
 
     def _keep(m):
-        if not is_managed(m):
-            return True                       # 你原有的付费/自建模型
+        if not is_auto_manageable(m):
+            return True                       # 自有 key / 付费 / 自建模型，永不自动删
         if m.get("id") in picked_ids:
             return False                      # 入选的会重新生成
         s_ = _src_of(m)
@@ -1054,7 +1075,7 @@ def cmd_pick(args):
         print("\n已备份：%s" % bk)
     keep_ids = {m.get("id") for m in keep}
     removed = [m.get("id") for m in existing
-               if is_managed(m) and m.get("id") not in keep_ids
+               if is_auto_manageable(m) and m.get("id") not in keep_ids
                and m.get("id") not in picked_ids]
     print("%s 已更新：免费模型 %d 个，另有你原有的 %d 个照旧保留。"
           % (path, len(new_models), len(keep_ids)))
@@ -1266,6 +1287,102 @@ def detect_bridge(timeout=2.5):
         except Exception:
             continue
     return "", {}
+
+
+ZEN_BRIDGE_SCRIPT = os.path.join(
+    os.path.expanduser("~"), ".workbuddy", "skills",
+    "claude-code-third-party-model", "scripts", "zen_bridge.py")
+OPENCODE_SERVE_PORT = 41234
+
+
+class ZenBridgeSession(object):
+    """--sync 期间按需拉起 opencode serve + zen_bridge，结束后默认保留常驻。
+
+    常驻原因：写进 models.json 的 Zen 模型指向 127.0.0.1:8787，WorkBuddy 自身
+    不会启动桥接；若同步完就停掉，这些模型会变成「装了却连不上」的死条目。
+    仅当 --stop-bridge-after 时才逆序停掉并清理临时日志。
+    进入时若桥接已存活则直接复用，且不负责停止（不打断用户自己的会话）。
+    拉起失败不会抛异常，只降级为「仅 Kilo」，保证定时任务不会整体崩掉。
+    """
+    def __init__(self, log_dir=None, keep=False):
+        self.base = ""
+        self.info = {}
+        self.keep = keep
+        self.pids = []
+        self.log_dir = log_dir or os.path.join(os.path.expanduser("~"), ".workbuddy")
+        self.logs = []
+
+    def __enter__(self):
+        self.base, self.info = detect_bridge()
+        if self.base:
+            print("[sync-zen] 桥接已存活，直接复用：%s" % self.base)
+            return self
+        ok_bin, opencode = _detect_opencode_client()
+        if not ok_bin or not os.path.isfile(ZEN_BRIDGE_SCRIPT):
+            print("[sync-zen] 未找到 opencode 或 zen_bridge.py，本轮跳过 Zen")
+            return self
+
+        flags = (0x00000008 | 0x08000000) if os.name == "nt" else 0
+        serve_log = os.path.join(self.log_dir, ".opencode_serve_sync.log")
+        bridge_log = os.path.join(self.log_dir, ".zen_bridge_sync.log")
+        self.logs = [serve_log, bridge_log]
+        cmds = [
+            [opencode, "serve", "--port", str(OPENCODE_SERVE_PORT),
+             "--hostname", "127.0.0.1"],
+            [sys.executable, ZEN_BRIDGE_SCRIPT, "--port", "8787",
+             "--sdk-port", str(OPENCODE_SERVE_PORT),
+             "--opencode-bin", opencode],
+        ]
+        for cmd, logfile in zip(cmds, self.logs):
+            try:
+                with open(logfile, "w", encoding="utf-8") as f:
+                    p = subprocess.Popen(cmd, creationflags=flags,
+                                         stdout=f, stderr=subprocess.STDOUT)
+                self.pids.append(p.pid)
+            except Exception as e:
+                print("[sync-zen] 启动失败（%s），降级为仅 Kilo" % str(e)[:80])
+                self.stop()
+                return self
+        print("[sync-zen] 已临时拉起 serve(%d) + bridge(%d)，等待就绪…"
+              % (self.pids[0], self.pids[1]))
+        for _ in range(40):
+            base, info = detect_bridge(timeout=1.0)
+            if base:
+                self.base, self.info = base, info
+                print("[sync-zen] 桥接就绪：%s" % base)
+                return self
+            time.sleep(0.5)
+        print("[sync-zen] 桥接 20s 内未就绪，降级为仅 Kilo")
+        self.stop()
+        return self
+
+    def stop(self):
+        for pid in reversed(self.pids):
+            try:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                                   stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, timeout=15)
+                else:
+                    os.kill(pid, 15)
+            except Exception:
+                pass
+        self.pids = []
+        for logfile in self.logs:
+            try:
+                if os.path.isfile(logfile):
+                    os.remove(logfile)
+            except OSError:
+                pass
+        self.logs = []
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.keep and self.base:
+            print("[sync-zen] 桥接保持常驻（%s），已写入的 Zen 模型可随时调用" % self.base)
+            return
+        if self.pids:
+            self.stop()
+            print("[sync-zen] --stop-bridge-after：已逆序停止链路，恢复原状")
 
 
 def _zen_fetch_free_catalog():
@@ -2047,6 +2164,240 @@ def cmd_discover(args):
     return 0
 
 
+def _sync_state_path(path):
+    return os.path.join(os.path.dirname(path), ".free-llm-sync-state.json")
+
+
+def _sync_log(logpath, line):
+    try:
+        d = os.path.dirname(logpath)
+        if d and not os.path.isdir(d):
+            os.makedirs(d)
+        with open(logpath, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), line))
+    except OSError:
+        pass
+
+
+def _sync_probe_one(c, rounds, timeout):
+    """连测 rounds 轮非流式工具调用，返回 (是否全部通过, 最慢一轮耗时, 说明)。
+
+    用单请求非流式 JSON（与 probe_once 同口径）而非流式首字探测：Kilo 的流式
+    首字在拥挤时频繁返回 EMPTY，实测会把刚验证可用的模型误判成挂掉。非流式
+    一次请求同时验「能对话 + 能调工具」，更贴近 agent 真实用法，也更稳。
+    单次 429/503 在免费池里是常态，任一轮失败即否决；评分取最慢一轮，防止
+    偶发快采样把抖动模型捧成第一。
+    """
+    payload = {
+        "model": c["id"],
+        "messages": [{"role": "user", "content": "北京天气？用get_weather 工具查"}],
+        "tools": TOOLS,
+        # 推理模型会先吐 reasoning 吃 token，给足避免截断成无 choices
+        "max_tokens": 400 if c.get("reasoning") else 200,
+    }
+    scores = []
+    for r in range(1, rounds + 1):
+        t = time.time()
+        try:
+            st, det, hit = call_tools(c["url"], c["key"], payload, timeout)
+        except Exception as e:
+            st, det, hit = "ERROR", str(e)[:60], False
+        el = time.time() - t
+        if st != "OK" or not hit:
+            return False, None, "第%d轮：%s %s" % (r, st, str(det)[:50])
+        scores.append(el)
+    return True, max(scores), "%d/%d轮通过，最慢 %.2fs" % (rounds, rounds, max(scores))
+
+
+def cmd_sync(args):
+    """外层会话：按需拉起 Zen 桥接，默认保留常驻以保证写入的 Zen 模型可用。"""
+    keep = not getattr(args, "stop_bridge_after", False)
+    with ZenBridgeSession(log_dir=os.path.dirname(args.models), keep=keep) as zen:
+        return _cmd_sync_run(args, zen)
+
+
+def _cmd_sync_run(args, zen):
+    """定时自动刷新免 key 免费池：扫目录 -> 两轮实测 -> 稳定才写配置。
+
+    安全闸门：
+      1. 只动 is_auto_manageable() 的免 key 条目；自有 key / 付费 / 自建模型永不删。
+      2. 单次 429/503 不算数：每个模型连测 --sync-rounds 轮（默认 2），
+         全部轮次通过才认定可用；任一失败即否决，不替换也不删除。
+      3. 目录拉取失败 / 无候选时直接退出，不动 models.json。
+      4. 已装且健康者留任优先，新候选须快至少 --sync-gain 秒才顶替，防反复抖动。
+      5. 目标集合与现状一致时零写入，只记日志；有变化才备份并原子写入。
+    """
+    path = args.models
+    logpath = args.sync_log or os.path.join(os.path.dirname(path), "sync.log")
+    state_path = _sync_state_path(path)
+    top = max(1, args.top or 5)
+    rounds = max(1, args.sync_rounds or 2)
+    gain = max(0.0, args.sync_gain if args.sync_gain is not None else 1.0)
+    timeout = getattr(args, "bench_timeout", 90)
+    # 两源（Kilo 14 + Zen 11）混跑时并发 4 会明显推高 Kilo 429，默认降到 3
+    jobs = max(1, min(8, args.bench_jobs or 3))
+
+    try:
+        st = _load_state(state_path)
+    except Exception:
+        st = {}
+    cooldown = getattr(args, "cooldown", 6.0)
+    since_h = (time.time() - st.get("last_sync_ts", 0)) / 3600.0
+    if cooldown > 0 and since_h < cooldown and not args.force:
+        print("[sync] 距上次同步 %.1fh（冷却 %gh），跳过。要立刻跑加 --force"
+              % (since_h, cooldown))
+        return 0
+
+    print("=" * 74)
+    print("免费模型自动同步（%s）" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    print("=" * 74)
+    print("配置：%s" % path)
+    zen_on = bool(zen.base) and not getattr(args, "no_zen", False)
+    print("策略：%s · %d 轮实测 · 留任优先 · 新候选需快 ≥%.1fs · top=%d"
+          % ("Kilo + Zen 桥接" if zen_on else "仅 Kilo 免 key 池",
+             rounds, gain, top))
+    if args.dry_run:
+        print("模式：--dry-run（只出结论，不写配置）")
+
+    # 1) 扫目录；失败就整体退出，绝不据此删已装模型
+    kilo, err = fetch_kilo_free_models()
+    if err or not kilo:
+        print("[sync] Kilo 目录不可用（%s）—— 本轮不做任何改动。" % (err or "0 候选"))
+        _sync_log(logpath, "SKIP catalog error: %s" % (err or "0 候选"))
+        return 1
+    print("[sync] Kilo 目录 %d 个免费档" % len(kilo))
+
+    cands = {m["id"]: {
+        "src": "Kilo", "id": m["id"], "name": m.get("name"),
+        "ctx": m.get("ctx") or 0, "url": KILO_URL, "key": "anonymous",
+        "images": bool(m.get("images", False)),
+        "tools": bool(m.get("tools", True)),
+        "reasoning": bool(m.get("reasoning", False)),
+    } for m in kilo}
+
+    # 1b) Zen 目录（经临时桥接）；失败只降级，不影响 Kilo 同步
+    zen_count = 0
+    if zen_on:
+        try:
+            _total, zen_free = _zen_fetch_free_catalog()
+            for mid in zen_free:
+                cands[mid] = {
+                    "src": "Zen", "id": mid, "name": None, "ctx": 0,
+                    "url": zen.base.rstrip("/") + "/v1/chat/completions",
+                    "key": "sk-local", "images": False,
+                    "tools": True, "reasoning": False,
+                }
+            zen_count = len(zen_free)
+            print("[sync] Zen 目录 %d 个免费档（经 %s）" % (zen_count, zen.base))
+        except Exception as e:
+            print("[sync] Zen 目录拉取失败（%s），本轮只测 Kilo" % str(e)[:70])
+
+    # 2) 拆分「受保护条目」与「可自动管理条目」
+    existing = load_models(path)
+    managed = [m for m in existing if is_auto_manageable(m)]
+    managed_ids = {m.get("id") for m in managed}
+    protected = [m for m in existing if m.get("id") not in managed_ids]
+    # 已装但目录里已消失的也要测一轮，连续 rounds 轮失败才真正剔除
+    pool = list(cands.values())
+    for m in managed:
+        if m.get("id") not in cands:
+            pool.append({"src": "Kilo", "id": m.get("id"),
+                         "url": m.get("url") or KILO_URL,
+                         "key": m.get("apiKey") or "anonymous",
+                         "images": bool(m.get("supportsImages")),
+                         "tools": True, "reasoning": False})
+    print("[sync] 已装：受保护 %d · 免 key %d · 本轮实测 %d"
+          % (len(protected), len(managed), len(pool)))
+
+    # 3) 两轮实测（并发）
+    ok, rejected = {}, []
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        futs = {ex.submit(_sync_probe_one, c, rounds, timeout): c for c in pool}
+        for f in as_completed(futs):
+            c = futs[f]
+            try:
+                stable, score, det = f.result()
+            except Exception as e:
+                stable, score, det = False, None, str(e)[:60]
+            if stable:
+                ok[c["id"]] = (c, score)
+                print("  [通过] %-44s %s" % (c["id"][:44], det))
+            else:
+                rejected.append(c["id"])
+                print("  [否决] %-44s %s" % (c["id"][:44], det))
+            sys.stdout.flush()
+
+    if not ok:
+        print("[sync] 本轮没有稳定可用的免 key 模型 —— 不改配置（宁可不动，不可清空）。")
+        _sync_log(logpath, "SKIP no stable candidate (%d rejected)" % len(rejected))
+        return 2
+
+    # 4) 留任优先 + 明显更快才顶替
+    incumbents = sorted(
+        [(c, ok[c["id"]][1]) for c in pool
+         if c["id"] in managed_ids and c["id"] in ok],
+        key=lambda x: x[1])[:top]
+    target = list(incumbents)
+    challengers = sorted(
+        [(c, sc) for cid, (c, sc) in ok.items() if cid not in managed_ids],
+        key=lambda x: x[1])
+    for c, sc in challengers:
+        if len(target) >= top:
+            worst = max(target, key=lambda x: x[1])
+            if sc >= worst[1] - gain:
+                continue
+            target.remove(worst)
+        target.append((c, sc))
+        target.sort(key=lambda x: x[1])
+    target_ids = {c["id"] for c, _ in target}
+
+    added = sorted(target_ids - managed_ids)
+    removed = sorted(managed_ids - target_ids)
+    print("\n[sync] 稳定可用 %d/%d · 目标 %d 个 · 新增 %d · 移出 %d"
+          % (len(ok), len(pool), len(target), len(added), len(removed)))
+    if added:
+        print("  新增：%s" % "、".join(added))
+    if removed:
+        print("  移出：%s" % "、".join(removed))
+
+    if not added and not removed:
+        print("[sync] 与现状一致，配置不动。")
+        if not args.dry_run:
+            st["last_sync_ts"] = time.time()
+            _save_state(state_path, st)
+            _sync_log(logpath, "NOCHANGE stable=%d/%d top=%d" % (len(ok), len(pool), top))
+        return 0
+
+    if args.dry_run:
+        print("[sync] --dry-run：未写入 models.json（受保护 %d 个均不受影响）"
+              % len(protected))
+        return 0
+
+    by_id = {}
+    for c, sc in target:
+        if c.get("src") == "Zen":
+            by_id[c["id"]] = zen_model(c["id"], bridge_base=zen.base)
+        else:
+            by_id[c["id"]] = kilo_model(
+                c["id"], "%s (Free)" % c["id"].split("/")[-1],
+                supports_images=c.get("images", False),
+                supports_reasoning=c.get("reasoning", False),
+                supports_tool=c.get("tools", True))
+    new_models = protected + [by_id[cid] for cid in sorted(target_ids)]
+    bk = backup(path)
+    save_models(path, new_models)
+    st["last_sync_ts"] = time.time()
+    st["last_change"] = {"added": added, "removed": removed, "ts": st["last_sync_ts"]}
+    _save_state(state_path, st)
+    _sync_log(logpath, "CHANGED +%d -%d | +%s | -%s | protected=%d | backup=%s"
+              % (len(added), len(removed), ",".join(added) or "-",
+                 ",".join(removed) or "-", len(protected),
+                 os.path.basename(bk or "")))
+    print("[sync] 已写入 %s（共 %d 个，受保护 %d 个照旧）；WorkBuddy 下次启动生效。"
+          % (path, len(new_models), len(protected)))
+    return 0
+
+
 def do_uninstall(args):
     path = args.models
     models = load_models(path)
@@ -2096,7 +2447,8 @@ def main():
                "  python install_free_llms.py --discover --install-new\n"
                "  python install_free_llms.py --bench            # 测速排名\n"
                "  python install_free_llms.py --verify --jobs 4  # 并发验证\n"
-               "  python install_free_llms.py --report           # 完整体检\n",
+               "  python install_free_llms.py --report           # 完整体检\n"
+               "  python install_free_llms.py --sync            # 自动同步并保留 Zen 桥接常驻\n",
     )
     ap.add_argument("--models", help="models.json 路径（默认自动探测）")
     ap.add_argument("--list", action="store_true", help="列出已配模型")
@@ -2153,6 +2505,19 @@ def main():
     ap.add_argument("--watch-gap", type=float, default=2.0,
                     help="watch 每轮内各模型之间的间隔秒数（默认 2）")
     ap.add_argument("--watch-log", help="变化日志文件路径（默认与配置同目录）")
+    ap.add_argument("--sync", action="store_true",
+                    help="自动同步免 key 免费池：扫目录+两轮实测，稳定更优才写配置（适合定时任务）")
+    ap.add_argument("--sync-log", help="同步变更日志路径（默认与配置同目录 sync.log）")
+    ap.add_argument("--sync-rounds", type=int, default=2,
+                    help="--sync 每模型连测轮数（默认 2，任一轮失败即否决）")
+    ap.add_argument("--sync-gain", type=float, default=1.0,
+                    help="--sync 新候选顶替已装模型所需的最小提速秒数（默认 1.0）")
+    ap.add_argument("--no-zen", action="store_true",
+                    help="--sync 不拉起 Zen 桥接，只同步 Kilo 免 key 池")
+    ap.add_argument("--keep-bridge", action="store_true",
+                    help="兼容旧参数：桥接默认已常驻，无需再传")
+    ap.add_argument("--stop-bridge-after", action="store_true",
+                    help="--sync 结束后逆序停掉 Zen 桥接（默认保留常驻）")
     ap.add_argument("--dry-run", action="store_true", help="只看要做什么，不写文件")
     ap.add_argument("--force", action="store_true", help="覆盖同 id 的现有配置")
     ap.add_argument("--zhipu-key", help="智谱 BigModel Key（安装 GLM 永久免费梯队）")
@@ -2188,6 +2553,8 @@ def main():
         return do_uninstall(args)
     if args.watch:
         return do_watch(args)
+    if args.sync:
+        return cmd_sync(args)
 
     rc = do_install(args, build_targets(args))
     if rc or args.dry_run:

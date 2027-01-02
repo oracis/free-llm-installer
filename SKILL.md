@@ -2,7 +2,7 @@
 name: free-llm-installer
 slug: free-llm-installer
 displayName: 免费 LLM 一键安装
-version: 1.4.2
+version: 1.5.2
 description: 一键安装并实测验证已验证可用的免费 LLM 到 WorkBuddy/Claude Code，无需注册、无需 API Key。覆盖「扫描网关目录 → 测速择优 → 安装写入 → 验证 → 监控」全流程。当用户说「装免费模型」「加免费模型」「免费 LLM」「免费模型一键装」「只要最快的前几个」「只留最好的 5 个」「模型太多挑花眼」「模型列表精简」「测一下免费模型谁快」「免费模型速度排名」「帮我找免费模型」「扫描免费模型」「挑一个最快的免费模型」「验证免费模型可用吗」「免费模型怎么接入」「帮我配几个免费模型」「监控免费模型」「免费模型挂了吗」「kilo 网关」「kilo-auto」「nemotron 免费」「space-bunny」「flint-v1.1-free」「智谱 glm 免费」「zhipu 免费」「glm-4-flash」「glm-4.7-flash」「glm-z1-flash」「glm-4v-flash」「书生 Discovery 免费」「Atria-Dawn」「Sage-A1.5」「探测国外免费模型」「优先用免费模型」时使用。也用于验证已有免费模型配置是否真的可用（tool calling 是否支持、是否限流、是否支持读图），以及定期 watch 监控免费模型是否下线/限流/失去工具调用能力。
 agent_created: true
 ---
@@ -310,6 +310,68 @@ Python 跑，受管 Python 没 tkinter）。它用 Tab 把两套模型分页管�
 **注意**：改完 `models.json` 后 WorkBuddy 要重启才读到新列表 —— 自动改动只能
 保证「下次打开是好用的」，不能热更新正在跑的会话。
 
+### 场景 E+：无人值守自动刷新（`--sync`，定时推荐）
+
+`--auto` 依赖桥接被拉起，`--watch` 只报告不写配置；要真正做到「免费池变了自动跟进、
+不用等新版 skill」，用 `--sync` 配 Windows 计划任务：
+
+```bash
+python scripts/install_free_llms.py --sync             # 正式写配置（默认保留 Zen 桥接常驻）
+python scripts/install_free_llms.py --sync --force     # 忽略 6h 冷却，立刻跑一次
+python scripts/install_free_llms.py --sync --sync-rounds 3 --sync-gain 2.0 --top 5
+python scripts/install_free_llms.py --sync --no-zen             # 只同步 Kilo，不拉桥接
+python scripts/install_free_llms.py --sync --stop-bridge-after  # 仅本次测完停桥接
+python scripts/install_free_llms.py --sync --dry-run            # 可选：只出结论不写配置
+```
+
+**Zen 桥接自动拉起 + 常驻**：`--sync` 默认通过 `ZenBridgeSession` 按需拉起
+`opencode serve:41234` + `zen_bridge:8787`（约 2~3s 就绪），把 Zen 免费目录一起
+纳入两轮实测与择优；**结束后默认保留常驻**——写进 `models.json` 的 Zen 模型指向
+`127.0.0.1:8787`，WorkBuddy 自身不会启动桥接，停掉就会变成「装了却连不上」的死条目。
+仅显式加 `--stop-bridge-after` 才逆序停掉并清理临时日志（进入时桥接已存活则一律复用、
+不负责停止）。启动失败自动降级为「仅 Kilo」，不中断整轮同步。默认并发降到 3，
+避免 Kilo + Zen 混测推高 429。注意电脑重启后桥接不会自启，下次 `--sync` 会重新拉起。
+
+Windows 计划任务（普通终端执行，每 6 小时；`pythonw.exe` 无黑框）：
+
+```bat
+schtasks /Create /TN "FreeLLM-AutoSync" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --sync" /SC HOURLY /MO 6 /F
+```
+
+**五道安全闸门**（缺一不可，否则自动刷新会把主力配置洗掉）：
+1. **范围隔离**：`is_auto_manageable()` 只圈定 URL 指向 Kilo / 本地桥接的免 key 池；
+   自有 key 模型（智谱 / 书生，`PROTECTED_VENDORS`）、付费与自建模型**永不自动增删**。
+   这同时修掉了 `--pick` / `--auto` 的历史高危 bug：它们曾把加密 key 的书生 3 档 +
+   智谱 2 档全部当「未入选」删掉。
+2. **两轮实测**：每模型连测 `--sync-rounds` 轮（默认 2）非流式 JSON + 双工具调用，
+   任一轮 429/503/EMPTY 即否决；评分取最慢一轮，防偶发快采样。
+   （不采用流式首字 `bench_one`：Kilo 拥挤时频繁返回 EMPTY，实测误杀率过高。）
+3. **留任优先 + 提速门槛**：已装且两轮健康者留任，新候选须快至少 `--sync-gain`
+   （默认 1.0s）才能顶替，避免每次都因 0.2s 抖动反复改配置。
+4. **目录失败零动作**：扫不到目录、或没有稳定候选时直接退出，绝不删已装模型。
+5. **审计与回滚**：目标与现状一致时零写入；有变化才先备份 `models.json`（滚动留 3 份）、
+   原子写入并追加 `sync.log`；冷却默认 `--cooldown 6` 小时，状态存
+   `~/.workbuddy/.free-llm-sync-state.json`。
+
+2027-01-02 `--sync --dry-run` 基线：Kilo 14 免费档两轮实测 **11/14 通过**
+（`liquid/lfm-3-1.7b:free` 1.25s、`nemotron-3-nano-omni-30b-a3b-reasoning:free` 1.58s、
+`particle-ai/particle-1:free` 1.74s、`nemotron-3-ultra-550b-a55b:free` 2.22s、
+`recursive/flint-v1.1:free` 3.62s；3 个 429/503 被正确否决），受保护 7 个不动，
+`models.json` SHA256 未变。**2027-01-02 含 Zen 桥接复测**：自动拉起临时链路，
+Kilo 14 + Zen 11 = 25 个候选，两轮实测 13/25 通过，稳定前五为
+`upstage/solar-mini-4-5-free` 1.65s、`nemotron-3.5-lightning-free` 1.73s、
+`kilo-auto/free` 1.89s、`nemotron-3.5-super-vl-free` 1.96s、
+`liquid/lfm-3-1.7b:free` 2.22s；429/502/无工具调用均正确否决，退出后端口无 LISTENING、
+无 `opencode`/`zen_bridge` 进程、临时日志已删。
+
+**2027-01-02 正式写入（已结束观察期）**：去掉 `--dry-run` 实跑 `--sync`，25 个候选中
+19/25 通过两轮实测，写入 5 个稳定 Kilo 免 key 档（`kilo-auto/free` 2.01s、
+`liquid/lfm-3-1.7b:free` 1.81s、`particle-ai/particle-1:free` 1.79s、
+`nvidia/nemotron-3-ultra-550b-a55b:free` 1.89s、`recursive/flint-v1.1:free` 2.80s；
+本轮最快的 5 个都来自 Kilo，Zen 未进前五）；受保护 7 个原样保留，`models.json` 共 12 个，
+已自动备份并追加 `sync.log`。桥接常驻在线，经 `127.0.0.1:8787` 实测
+`flint-v1.1-free` 2.8s 返回 OK。
+
 ### ⚠️ Zen 免费模型：两类 403 必须区分（2026-10-16 实测）
 
 Zen 免费模型**不能直连调用**，但 403 有两种完全不同的含义，混淆就会把「根本用不了」
@@ -444,6 +506,9 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 
 ## 版本记录
 
+- **v1.5.2（2027-01-02）**：`--sync` 默认保留 Zen 桥接常驻（保证写进配置的 Zen 模型随时可用），新增 `--stop-bridge-after` 反向开关、`--keep-bridge` 降为兼容别名；结束观察期去掉 `--dry-run`，正式写入 5 个稳定 Kilo 免 key 档（共 12 个模型，受保护 7 个不动），桥接常驻在线并实测通过。仅本地，未推远端。
+- **v1.5.1（2027-01-02）**：`--sync` 纳入 Zen 桥接——新增 `ZenBridgeSession` 按需临时拉起 `opencode serve:41234` + `zen_bridge:8787`，测完逆序全停（支持 `--keep-bridge` 常驻 / `--no-zen` 仅 Kilo），启动失败降级为仅 Kilo；混测默认并发降至 3 以抑制 429。仅本地，未推远端。
+- **v1.5.0（2027-01-02）**：新增 `--sync` 无人值守自动刷新闭环（两轮非流式双工具实测、留任优先 + `--sync-gain` 防抖、备份 + `sync.log` + 6h 冷却，支持 `--dry-run` 观察期）；新增 `is_auto_manageable()` / `PROTECTED_VENDORS`，修复 `--pick` / `--auto` 会误删书生 3 档 + 智谱 2 档及加密 key 误判的高危问题。仅本地，未推远端。
 - **v1.4.2（2027-01-02）**：Kilo 目录端点恢复（0.69s / 484 模型），修正「长期故障 / 仅兜底」记录；补 14 个 `isFree` 免费档双工具两轮实测（稳定 4 个：`kilo-auto/free`、`flint-v1.1:free`、`beam-contributor`、`nemotron-3-ultra-550b-a55b:free`），记录不带 `:free` 后缀的免费档与瞬时 429/503 抖动。仅更新本地 SKILL.md，未推远端。
 - **v1.4.1（2027-01-02）**：修正「`opencode run` 非交互调用必挂死」的过时结论（本次 11s 成功返回 OK，保留不进定时任务的建议）；补 Zen 11 个免费模型全量双 tool_use 实测（9/11 可用）。
 - **v1.4.0（2027-01-01）**：跟随免费池大轮换——`FREE_MODELS` 剔除已下架的 `beam-free` 与 404 的 `north-mini-code:free`；新增书生 Discovery 免费 512K 三档（`Atria-Dawn` / `Sage-A1.5-1124` / `Sage-S2.1-Flash`）及 `--discovery-key`；`OWNED_VENDORS` 纳入 `InternLM`；修复 WorkBuddy 加密 `apiKey` dict 导致的 `TypeError`；更新踩坑表与 Zen 皇冠迁移（`zen-flint` / `flint-v1.1-free`）。
