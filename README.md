@@ -3,7 +3,7 @@
 把「免费 / 免 key 大模型」一键装进 WorkBuddy 自定义模型，并附带一个 Claude Code 桌面模型切换器。
 
 > 目标：让普通人打开即用，优先用免费模型，不花冤枉钱。
-> 当前版本：**v1.5.2**（2027-01-02 `--sync` 正式写配置且 Zen 桥接默认常驻；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
+> 当前版本：**v1.5.3**（2027-01-02 新增 `--bridge-up` 看门狗保活 Zen 桥接；内置清单以实测为准，免费模型平均 2~4 周大轮换一次）。
 
 ## 目录结构
 
@@ -63,6 +63,7 @@ python scripts/install_free_llms.py --probe-foreign
 # 无人值守自动刷新免 key 免费池（正式写配置，默认保留 Zen 桥接常驻）
 python scripts/install_free_llms.py --sync
 python scripts/install_free_llms.py --sync --dry-run   # 可选：只出结论不写配置
+python scripts/install_free_llms.py --bridge-up        # 看门狗：只保活 Zen 桥接（适合高频定时任务）
 ```
 
 ### 定时自动刷新（Windows）
@@ -80,6 +81,16 @@ schtasks /Create /TN "FreeLLM-AutoSync" /TR "\"C:\Users\DELL\.workbuddy\binaries
 已装健康者留任优先，新候选须快 ≥1.0s 才顶替；自有 key 的智谱/书生模型永不自动删。
 有变化才备份并原子写入 `models.json`，同时追加 `sync.log`；无变化零写入。
 WorkBuddy 需重启才读到新列表；电脑重启后桥接不会自启，下次 `--sync` 会自动重新拉起。
+
+**桥接看门狗（推荐与同步任务一起装）**：在对话里手动拉起的桥接会随工具会话被回收，
+建议用计划任务每 10 分钟 + 登录时跑 `--bridge-up`（秒级、已存活则静默、不写配置）：
+
+```bat
+schtasks /Create /TN "FreeLLM-BridgeWatchdog" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --bridge-up" /SC MINUTE /MO 10 /F
+schtasks /Create /TN "FreeLLM-BridgeOnLogon" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --bridge-up" /SC ONLOGON /F
+```
+
+只在实际拉起时写一行 `~/.workbuddy/bridge_watchdog.log`；验证：`curl -s --noproxy "*" http://127.0.0.1:8787/health`。
 
 ## 桌面切换器（tools/）
 

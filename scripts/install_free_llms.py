@@ -2209,6 +2209,35 @@ def _sync_probe_one(c, rounds, timeout):
     return True, max(scores), "%d/%d轮通过，最慢 %.2fs" % (rounds, rounds, max(scores))
 
 
+def cmd_bridge_up(args):
+    """看门狗入口：确保 Zen 桥接存活并常驻；不扫目录、不实测、不写 models.json。
+
+    Pythonw 无人值守运行，成功拉起时才写一行 bridge_watchdog.log（已存活则静默）。
+    """
+    log_dir = os.path.dirname(args.models)
+    logpath = os.path.join(log_dir, "bridge_watchdog.log")
+
+    def _log(line):
+        try:
+            with open(logpath, "a", encoding="utf-8") as f:
+                f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), line))
+        except OSError:
+            pass
+
+    with ZenBridgeSession(log_dir=log_dir, keep=True) as zen:
+        if not zen.base:
+            _log("BRIDGE_FAIL 未能拉起 opencode serve + zen_bridge")
+            print("[bridge-up] 桥接未能就绪")
+            return 1
+        if zen.pids:
+            _log("BRIDGE_START pid=%s base=%s"
+                 % (",".join(str(p) for p in zen.pids), zen.base))
+            print("[bridge-up] 已拉起并保留常驻：%s" % zen.base)
+        else:
+            print("[bridge-up] 桥接已存活：%s" % zen.base)
+        return 0
+
+
 def cmd_sync(args):
     """外层会话：按需拉起 Zen 桥接，默认保留常驻以保证写入的 Zen 模型可用。"""
     keep = not getattr(args, "stop_bridge_after", False)
@@ -2448,7 +2477,8 @@ def main():
                "  python install_free_llms.py --bench            # 测速排名\n"
                "  python install_free_llms.py --verify --jobs 4  # 并发验证\n"
                "  python install_free_llms.py --report           # 完整体检\n"
-               "  python install_free_llms.py --sync            # 自动同步并保留 Zen 桥接常驻\n",
+               "  python install_free_llms.py --sync            # 自动同步并保留 Zen 桥接常驻\n"
+               "  python install_free_llms.py --bridge-up       # 看门狗：确保 Zen 桥接存活（定时任务）\n",
     )
     ap.add_argument("--models", help="models.json 路径（默认自动探测）")
     ap.add_argument("--list", action="store_true", help="列出已配模型")
@@ -2518,6 +2548,8 @@ def main():
                     help="兼容旧参数：桥接默认已常驻，无需再传")
     ap.add_argument("--stop-bridge-after", action="store_true",
                     help="--sync 结束后逆序停掉 Zen 桥接（默认保留常驻）")
+    ap.add_argument("--bridge-up", action="store_true",
+                    help="看门狗：只确保 Zen 桥接存活并常驻，不扫目录不写配置（适合高频定时任务）")
     ap.add_argument("--dry-run", action="store_true", help="只看要做什么，不写文件")
     ap.add_argument("--force", action="store_true", help="覆盖同 id 的现有配置")
     ap.add_argument("--zhipu-key", help="智谱 BigModel Key（安装 GLM 永久免费梯队）")
@@ -2553,6 +2585,8 @@ def main():
         return do_uninstall(args)
     if args.watch:
         return do_watch(args)
+    if args.bridge_up:
+        return cmd_bridge_up(args)
     if args.sync:
         return cmd_sync(args)
 

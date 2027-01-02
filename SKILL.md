@@ -2,7 +2,7 @@
 name: free-llm-installer
 slug: free-llm-installer
 displayName: 免费 LLM 一键安装
-version: 1.5.2
+version: 1.5.3
 description: 一键安装并实测验证已验证可用的免费 LLM 到 WorkBuddy/Claude Code，无需注册、无需 API Key。覆盖「扫描网关目录 → 测速择优 → 安装写入 → 验证 → 监控」全流程。当用户说「装免费模型」「加免费模型」「免费 LLM」「免费模型一键装」「只要最快的前几个」「只留最好的 5 个」「模型太多挑花眼」「模型列表精简」「测一下免费模型谁快」「免费模型速度排名」「帮我找免费模型」「扫描免费模型」「挑一个最快的免费模型」「验证免费模型可用吗」「免费模型怎么接入」「帮我配几个免费模型」「监控免费模型」「免费模型挂了吗」「kilo 网关」「kilo-auto」「nemotron 免费」「space-bunny」「flint-v1.1-free」「智谱 glm 免费」「zhipu 免费」「glm-4-flash」「glm-4.7-flash」「glm-z1-flash」「glm-4v-flash」「书生 Discovery 免费」「Atria-Dawn」「Sage-A1.5」「探测国外免费模型」「优先用免费模型」时使用。也用于验证已有免费模型配置是否真的可用（tool calling 是否支持、是否限流、是否支持读图），以及定期 watch 监控免费模型是否下线/限流/失去工具调用能力。
 agent_created: true
 ---
@@ -322,6 +322,7 @@ python scripts/install_free_llms.py --sync --sync-rounds 3 --sync-gain 2.0 --top
 python scripts/install_free_llms.py --sync --no-zen             # 只同步 Kilo，不拉桥接
 python scripts/install_free_llms.py --sync --stop-bridge-after  # 仅本次测完停桥接
 python scripts/install_free_llms.py --sync --dry-run            # 可选：只出结论不写配置
+python scripts/install_free_llms.py --bridge-up       # 看门狗：只保活桥接，不扫目录不写配置
 ```
 
 **Zen 桥接自动拉起 + 常驻**：`--sync` 默认通过 `ZenBridgeSession` 按需拉起
@@ -336,6 +337,28 @@ Windows 计划任务（普通终端执行，每 6 小时；`pythonw.exe` 无黑�
 
 ```bat
 schtasks /Create /TN "FreeLLM-AutoSync" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --sync" /SC HOURLY /MO 6 /F
+```
+
+**桥接看门狗（与同步任务配套，普通终端执行）**：在 WorkBuddy 对话里手动拉起的后台进程会随
+工具会话被 Job Object 回收，光靠每 6 小时的 `--sync` 最多会有 6 小时空窗。用计划任务跑
+`--bridge-up`（秒级完成、已存活则静默、只拉起不停止、不读写 `models.json`）：
+
+```bat
+:: 每 10 分钟保活（主力）
+schtasks /Create /TN "FreeLLM-BridgeWatchdog" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --bridge-up" /SC MINUTE /MO 10 /F
+
+:: 登录时立即拉起（避免开机后等第一轮）
+schtasks /Create /TN "FreeLLM-BridgeOnLogon" /TR "\"C:\Users\DELL\.workbuddy\binaries\python\versions\3.13.12\pythonw.exe\" \"C:\Users\DELL\.workbuddy\skills\free-llm-installer\scripts\install_free_llms.py\" --bridge-up" /SC ONLOGON /F
+```
+
+验证 / 卸载：
+
+```bat
+schtasks /Run /TN "FreeLLM-BridgeWatchdog"
+curl -s --noproxy "*" http://127.0.0.1:8787/health
+type "%USERPROFILE%\.workbuddy\bridge_watchdog.log"
+:: 卸载：schtasks /Delete /TN "FreeLLM-BridgeWatchdog" /F
+::      schtasks /Delete /TN "FreeLLM-BridgeOnLogon" /F
 ```
 
 **五道安全闸门**（缺一不可，否则自动刷新会把主力配置洗掉）：
@@ -506,6 +529,7 @@ VPN 是 TUN 透明模式时直连就等于已走隧道，不需要再套一层�
 
 ## 版本记录
 
+- **v1.5.3（2027-01-02）**：新增 `--bridge-up` 看门狗模式（秒级保活 Zen 桥接，不扫目录不写配置，仅在拉起时追加 `bridge_watchdog.log`），配套 10 分钟 + 登录自启两条 Windows 计划任务命令，解决工具会话 Job Object 回收后台进程导致的桥接掉线。仅本地，未推远端。
 - **v1.5.2（2027-01-02）**：`--sync` 默认保留 Zen 桥接常驻（保证写进配置的 Zen 模型随时可用），新增 `--stop-bridge-after` 反向开关、`--keep-bridge` 降为兼容别名；结束观察期去掉 `--dry-run`，正式写入 5 个稳定 Kilo 免 key 档（共 12 个模型，受保护 7 个不动），桥接常驻在线并实测通过。仅本地，未推远端。
 - **v1.5.1（2027-01-02）**：`--sync` 纳入 Zen 桥接——新增 `ZenBridgeSession` 按需临时拉起 `opencode serve:41234` + `zen_bridge:8787`，测完逆序全停（支持 `--keep-bridge` 常驻 / `--no-zen` 仅 Kilo），启动失败降级为仅 Kilo；混测默认并发降至 3 以抑制 429。仅本地，未推远端。
 - **v1.5.0（2027-01-02）**：新增 `--sync` 无人值守自动刷新闭环（两轮非流式双工具实测、留任优先 + `--sync-gain` 防抖、备份 + `sync.log` + 6h 冷却，支持 `--dry-run` 观察期）；新增 `is_auto_manageable()` / `PROTECTED_VENDORS`，修复 `--pick` / `--auto` 会误删书生 3 档 + 智谱 2 档及加密 key 误判的高危问题。仅本地，未推远端。
